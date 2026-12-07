@@ -1,8 +1,8 @@
 const canvas = document.getElementById("tetris-canvas");
 const ctx = canvas.getContext("2d");
 
-// Классические 4-клеточные фигуры тетромино (строго по 4 блока)
-const SHAPES = {
+// Классические 4-блочные тетромино (ровно по 4 кубика)
+const TETROMINOES = {
   I: [
     [[1, 1, 1, 1]],
     [[1], [1], [1], [1]]
@@ -97,33 +97,66 @@ const SHAPES = {
   ]
 };
 
-const COLORS = {
-  I: "#5ce1e6",
-  O: "#ffd166",
-  T: "#b57bff",
-  S: "#4ade80",
-  Z: "#ff5c8a",
-  J: "#60a5fa",
-  L: "#fb923c"
+// Неоновая палитра из предпросмотра
+const PALETTE = {
+  I: "#22e3ff", // голубой неон
+  O: "#eab308", // тёплый янтарь
+  T: "#8b5cf6", // фиолетовый неон
+  S: "#10b981", // изумрудный неон
+  Z: "#f43f5e", // малиново-розовый
+  J: "#3b82f6", // электрик-синий
+  L: "#f97316"  // оранжевый
 };
 
-const KEYS = Object.keys(SHAPES);
+const TYPES = Object.keys(TETROMINOES);
 
 let width = 0;
 let height = 0;
-let cellSize = 36;
-let cols = 10;
-let rows = 16;
-let boardOffsetX = 0;
-let boardOffsetY = 0;
+let cell = 42;
+let cols = 0;
+let rows = 0;
+let offsetX = 0;
+let offsetY = 0;
 
-let grid = [];
-let pieces = [];
+let board = [];
+let falling = [];
 let particles = [];
+let stars = [];
+
 let mouse = { x: -9999, y: -9999, active: false };
-let draggingPiece = null;
+let dragged = null;
 let dragOffset = { x: 0, y: 0 };
-let pointerMoved = false;
+let wasDragged = false;
+
+function initStars() {
+  stars = [];
+  const count = Math.floor((width * height) / 26000);
+  for (let i = 0; i < count; i++) {
+    stars.push({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 0.8 + Math.random() * 1.4,
+      alpha: 0.15 + Math.random() * 0.45,
+      phase: Math.random() * Math.PI * 2
+    });
+  }
+}
+
+function seedBottomStack() {
+  // Небольшой декоративный фундамент внизу экрана, как на предпросмотре
+  const stackHeight = Math.min(3, Math.floor(rows * 0.22));
+  for (let r = rows - stackHeight; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (Math.random() < 0.42) {
+        const t = TYPES[Math.floor(Math.random() * TYPES.length)];
+        board[r][c] = PALETTE[t];
+      }
+    }
+    // Гарантируем, что ряд не заполнен на 100% при старте
+    const emptyCol = Math.floor(Math.random() * cols);
+    board[r][emptyCol] = null;
+  }
+}
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -133,201 +166,269 @@ function resize() {
   canvas.height = Math.floor(height * dpr);
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-  cellSize = Math.max(28, Math.min(44, Math.floor(Math.min(width, height) / 18)));
-  cols = Math.max(8, Math.floor((width * 0.72) / cellSize));
-  rows = Math.max(10, Math.floor((height * 0.86) / cellSize));
-  boardOffsetX = Math.floor((width - cols * cellSize) / 2);
-  boardOffsetY = Math.floor((height - rows * cellSize) / 2);
+  cell = Math.max(34, Math.min(46, Math.floor(width / 32)));
+  cols = Math.ceil(width / cell);
+  rows = Math.ceil(height / cell);
+  offsetX = Math.floor((width - cols * cell) / 2);
+  offsetY = Math.floor((height - rows * cell) / 2);
 
-  if (!grid.length) {
-    grid = Array.from({ length: rows }, () => Array(cols).fill(null));
+  const prevBoard = board;
+  board = Array.from({ length: rows }, () => Array(cols).fill(null));
+
+  if (prevBoard.length) {
+    for (let r = 0; r < Math.min(rows, prevBoard.length); r++) {
+      for (let c = 0; c < Math.min(cols, prevBoard[0].length); c++) {
+        board[rows - 1 - r][c] = prevBoard[prevBoard.length - 1 - r][c];
+      }
+    }
+  } else {
+    seedBottomStack();
   }
+
+  initStars();
 }
 
-function createPiece(x = null, y = null) {
-  const type = KEYS[Math.floor(Math.random() * KEYS.length)];
-  const rotations = SHAPES[type];
-  const rotIndex = Math.floor(Math.random() * rotations.length);
-  const matrix = rotations[rotIndex];
+function spawnPiece(customCol = null, customY = null) {
+  const type = TYPES[Math.floor(Math.random() * TYPES.length)];
+  const rotations = TETROMINOES[type];
+  const rot = Math.floor(Math.random() * rotations.length);
+  const matrix = rotations[rot];
+  const pieceCols = matrix[0].length;
 
-  const startX =
-    x !== null
-      ? x
-      : boardOffsetX +
-        cellSize * 2 +
-        Math.random() * Math.max(cellSize * 2, cols * cellSize - cellSize * 6);
-  const startY = y !== null ? y : boardOffsetY - cellSize * 3;
+  const col =
+    customCol !== null
+      ? Math.max(0, Math.min(cols - pieceCols, customCol))
+      : Math.floor(Math.random() * Math.max(1, cols - pieceCols + 1));
 
   return {
     type,
-    color: COLORS[type],
+    color: PALETTE[type],
     rotations,
-    rotIndex,
+    rot,
     matrix,
-    x: startX,
-    y: startY,
-    vx: (Math.random() - 0.5) * 18,
-    vy: 26 + Math.random() * 14,
-    hoverGlow: 0
+    x: offsetX + col * cell,
+    y: customY !== null ? customY : offsetY - cell * (1 + Math.random() * 4),
+    speed: 32 + Math.random() * 24,
+    glow: 0
   };
 }
 
 function rotatePiece(piece) {
-  piece.rotIndex = (piece.rotIndex + 1) % piece.rotations.length;
-  piece.matrix = piece.rotations[piece.rotIndex];
+  const nextRot = (piece.rot + 1) % piece.rotations.length;
+  const nextMatrix = piece.rotations[nextRot];
+  const maxX = offsetX + (cols - nextMatrix[0].length) * cell;
+  piece.rot = nextRot;
+  piece.matrix = nextMatrix;
+  piece.x = Math.max(offsetX, Math.min(maxX, piece.x));
 }
 
-function spawnParticles(px, py, color, count = 14) {
+function collides(matrix, gridCol, gridRow) {
+  for (let r = 0; r < matrix.length; r++) {
+    for (let c = 0; c < matrix[r].length; c++) {
+      if (!matrix[r][c]) continue;
+      const targetR = gridRow + r;
+      const targetC = gridCol + c;
+      if (targetC < 0 || targetC >= cols || targetR >= rows) return true;
+      if (targetR >= 0 && board[targetR][targetC] !== null) return true;
+    }
+  }
+  return false;
+}
+
+function getDropRow(piece) {
+  const col = Math.round((piece.x - offsetX) / cell);
+  let row = Math.floor((piece.y - offsetY) / cell);
+  while (!collides(piece.matrix, col, row + 1)) {
+    row++;
+  }
+  return row;
+}
+
+function emitParticles(x, y, color, count = 12) {
   for (let i = 0; i < count; i++) {
-    const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
-    const speed = 40 + Math.random() * 130;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 35 + Math.random() * 120;
     particles.push({
-      x: px,
-      y: py,
+      x,
+      y,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      size: 2 + Math.random() * 3,
+      size: 2 + Math.random() * 2.5,
       color,
-      alpha: 1,
-      life: 0.5 + Math.random() * 0.35
+      life: 0.45 + Math.random() * 0.35
     });
   }
 }
 
-function lockPieceToGrid(piece) {
+function lockPiece(piece) {
+  const col = Math.round((piece.x - offsetX) / cell);
+  const row = Math.round((piece.y - offsetY) / cell);
   const m = piece.matrix;
+
   for (let r = 0; r < m.length; r++) {
     for (let c = 0; c < m[r].length; c++) {
       if (!m[r][c]) continue;
-      const cellX = piece.x + c * cellSize + cellSize * 0.5;
-      const cellY = piece.y + r * cellSize + cellSize * 0.5;
-      const col = Math.floor((cellX - boardOffsetX) / cellSize);
-      const row = Math.floor((cellY - boardOffsetY) / cellSize);
-
-      if (col >= 0 && col < cols && row >= 0 && row < rows) {
-        grid[row][col] = piece.color;
-        spawnParticles(
-          boardOffsetX + col * cellSize + cellSize * 0.5,
-          boardOffsetY + row * cellSize + cellSize * 0.5,
+      const br = row + r;
+      const bc = col + c;
+      if (br >= 0 && br < rows && bc >= 0 && bc < cols) {
+        board[br][bc] = piece.color;
+        emitParticles(
+          offsetX + bc * cell + cell / 2,
+          offsetY + br * cell + cell / 2,
           piece.color,
-          6
+          5
         );
       }
     }
   }
-  clearFullRows();
-}
 
-function clearFullRows() {
+  // Очистка заполненных линий
   for (let r = rows - 1; r >= 0; r--) {
-    if (grid[r].every((cell) => cell !== null)) {
+    if (board[r].every((v) => v !== null)) {
       for (let c = 0; c < cols; c++) {
-        spawnParticles(
-          boardOffsetX + c * cellSize + cellSize * 0.5,
-          boardOffsetY + r * cellSize + cellSize * 0.5,
-          grid[r][c],
+        emitParticles(
+          offsetX + c * cell + cell / 2,
+          offsetY + r * cell + cell / 2,
+          board[r][c],
           10
         );
       }
-      grid.splice(r, 1);
-      grid.unshift(Array(cols).fill(null));
+      board.splice(r, 1);
+      board.unshift(Array(cols).fill(null));
       r++;
+    }
+  }
+
+  // Если стакан заполнился слишком высоко — мягко очищаем верхние слои
+  const topFilled = board.slice(0, 4).some((rowArr) => rowArr.some((v) => v !== null));
+  if (topFilled) {
+    board.splice(rows - 4, 4);
+    for (let i = 0; i < 4; i++) {
+      board.unshift(Array(cols).fill(null));
     }
   }
 }
 
-function drawCell(x, y, size, color, alpha = 0.85, isGhost = false) {
-  ctx.save();
-  ctx.globalAlpha = alpha;
-  const pad = 2;
-  const radius = 5;
+// Отрисовка фирменного стеклянного неонового блока с внутренним контуром и точкой-ядром
+function drawNeonBlock(x, y, size, color, intensity = 0.75, ghost = false) {
+  const pad = 2.5;
   const rx = x + pad;
   const ry = y + pad;
   const rw = size - pad * 2;
   const rh = size - pad * 2;
 
+  ctx.save();
   ctx.beginPath();
-  ctx.roundRect(rx, ry, rw, rh, radius);
+  ctx.roundRect(rx, ry, rw, rh, 6);
 
-  if (isGhost) {
+  if (ghost) {
     ctx.strokeStyle = color;
-    ctx.lineWidth = 1.5;
+    ctx.globalAlpha = 0.28;
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([4, 4]);
     ctx.stroke();
-  } else {
-    ctx.fillStyle = color;
-    ctx.shadowColor = color;
-    ctx.shadowBlur = 10;
-    ctx.fill();
-    ctx.shadowBlur = 0;
-
-    ctx.fillStyle = "rgba(255, 255, 255, 0.22)";
-    ctx.fillRect(rx + 2, ry + 2, rw - 4, 4);
+    ctx.restore();
+    return;
   }
+
+  // Полупрозрачная заливка
+  ctx.fillStyle = color;
+  ctx.globalAlpha = 0.08 + intensity * 0.09;
+  ctx.fill();
+
+  // Внешняя неоновая рамка
+  ctx.globalAlpha = 0.55 + intensity * 0.45;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.4;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 10 + intensity * 10;
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // Внутренняя рамка
+  const inset = 6.5;
+  if (rw > inset * 2 + 4) {
+    ctx.globalAlpha = 0.32 + intensity * 0.3;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(rx + inset, ry + inset, rw - inset * 2, rh - inset * 2, 3);
+    ctx.stroke();
+  }
+
+  // Светящийся пиксель-ядро в центре
+  ctx.globalAlpha = 0.75 + intensity * 0.25;
+  ctx.fillStyle = color;
+  ctx.fillRect(x + size / 2 - 2, y + size / 2 - 2, 4, 4);
+
   ctx.restore();
 }
 
-function drawBoard() {
-  ctx.save();
-  ctx.strokeStyle = "rgba(148, 175, 255, 0.06)";
+function drawGridAndStars(now) {
+  // Мерцающие фоновые частицы
+  for (const s of stars) {
+    const twinkle = 0.65 + 0.35 * Math.sin(now * 0.002 + s.phase);
+    ctx.fillStyle = `rgba(148, 190, 255, ${s.alpha * twinkle})`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Тонкая сетка
+  ctx.strokeStyle = "rgba(92, 134, 255, 0.055)";
   ctx.lineWidth = 1;
 
-  for (let r = 0; r <= rows; r++) {
-    const y = boardOffsetY + r * cellSize;
-    ctx.beginPath();
-    ctx.moveTo(boardOffsetX, y);
-    ctx.lineTo(boardOffsetX + cols * cellSize, y);
-    ctx.stroke();
-  }
-
   for (let c = 0; c <= cols; c++) {
-    const x = boardOffsetX + c * cellSize;
+    const x = offsetX + c * cell;
     ctx.beginPath();
-    ctx.moveTo(x, boardOffsetY);
-    ctx.lineTo(x, boardOffsetY + rows * cellSize);
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, height);
     ctx.stroke();
   }
 
-  // Подсветка ячейки под курсором
-  if (mouse.active) {
-    const mc = Math.floor((mouse.x - boardOffsetX) / cellSize);
-    const mr = Math.floor((mouse.y - boardOffsetY) / cellSize);
-    if (mc >= 0 && mc < cols && mr >= 0 && mr < rows) {
-      ctx.fillStyle = "rgba(92, 225, 230, 0.08)";
-      ctx.fillRect(
-        boardOffsetX + mc * cellSize,
-        boardOffsetY + mr * cellSize,
-        cellSize,
-        cellSize
-      );
+  for (let r = 0; r <= rows; r++) {
+    const y = offsetY + r * cell;
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(width, y);
+    ctx.stroke();
+  }
+
+  // Перекрестия в узлах сетки
+  ctx.fillStyle = "rgba(120, 175, 255, 0.14)";
+  for (let r = 0; r <= rows; r++) {
+    for (let c = 0; c <= cols; c++) {
+      const x = offsetX + c * cell;
+      const y = offsetY + r * cell;
+      ctx.fillRect(x - 1, y - 1, 2, 2);
     }
   }
 
-  // Закреплённые блоки сетки
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      if (grid[r][c]) {
-        drawCell(
-          boardOffsetX + c * cellSize,
-          boardOffsetY + r * cellSize,
-          cellSize,
-          grid[r][c],
-          0.72
-        );
-      }
+  // Интерактивное свечение вокруг курсора мыши
+  if (mouse.active) {
+    const grad = ctx.createRadialGradient(mouse.x, mouse.y, 0, mouse.x, mouse.y, cell * 4.5);
+    grad.addColorStop(0, "rgba(45, 226, 255, 0.10)");
+    grad.addColorStop(1, "rgba(45, 226, 255, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    const mc = Math.floor((mouse.x - offsetX) / cell);
+    const mr = Math.floor((mouse.y - offsetY) / cell);
+    if (mc >= 0 && mc < cols && mr >= 0 && mr < rows) {
+      ctx.strokeStyle = "rgba(45, 226, 255, 0.25)";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(offsetX + mc * cell + 1, offsetY + mr * cell + 1, cell - 2, cell - 2);
     }
   }
-  ctx.restore();
 }
 
-function hitTestPiece(piece, px, py) {
+function hitTest(piece, px, py) {
   const m = piece.matrix;
   for (let r = 0; r < m.length; r++) {
     for (let c = 0; c < m[r].length; c++) {
       if (!m[r][c]) continue;
-      const bx = piece.x + c * cellSize;
-      const by = piece.y + r * cellSize;
-      if (px >= bx && px <= bx + cellSize && py >= by && py <= by + cellSize) {
+      const bx = piece.x + c * cell;
+      const by = piece.y + r * cell;
+      if (px >= bx && px <= bx + cell && py >= by && py <= by + cell) {
         return true;
       }
     }
@@ -336,54 +437,44 @@ function hitTestPiece(piece, px, py) {
 }
 
 function update(dt) {
-  while (pieces.length < 4) {
-    pieces.push(createPiece());
+  const targetPieces = Math.max(6, Math.floor(cols / 4));
+  while (falling.length < targetPieces) {
+    falling.push(spawnPiece());
   }
 
-  for (let i = pieces.length - 1; i >= 0; i--) {
-    const p = pieces[i];
-    const hovered = mouse.active && hitTestPiece(p, mouse.x, mouse.y);
-    p.hoverGlow += ((hovered ? 1 : 0) - p.hoverGlow) * Math.min(1, dt * 10);
+  for (let i = falling.length - 1; i >= 0; i--) {
+    const p = falling[i];
+    const hovered = mouse.active && hitTest(p, mouse.x, mouse.y);
+    p.glow += ((hovered || p === dragged ? 1 : 0.35) - p.glow) * Math.min(1, dt * 10);
 
-    if (p === draggingPiece) continue;
+    if (p === dragged) continue;
 
-    // Лёгкое отталкивание от курсора
+    // Лёгкое магнитное смещение от курсора при пролёте рядом
     if (mouse.active) {
-      const centerX = p.x + (p.matrix[0].length * cellSize) / 2;
-      const centerY = p.y + (p.matrix.length * cellSize) / 2;
-      const dx = centerX - mouse.x;
-      const dy = centerY - mouse.y;
+      const cx = p.x + (p.matrix[0].length * cell) / 2;
+      const cy = p.y + (p.matrix.length * cell) / 2;
+      const dx = cx - mouse.x;
+      const dy = cy - mouse.y;
       const dist = Math.hypot(dx, dy);
-      const radius = cellSize * 3.5;
-
-      if (dist > 1 && dist < radius) {
-        const force = ((radius - dist) / radius) * 140;
-        p.x += (dx / dist) * force * dt;
-        p.y += (dy / dist) * force * dt;
+      const zone = cell * 3.2;
+      if (dist > 1 && dist < zone) {
+        const push = ((zone - dist) / zone) * 65;
+        p.x += (dx / dist) * push * dt;
       }
     }
 
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    const maxX = offsetX + (cols - p.matrix[0].length) * cell;
+    p.x = Math.max(offsetX, Math.min(maxX, p.x));
+    p.y += p.speed * dt;
 
-    const pieceWidth = p.matrix[0].length * cellSize;
-    const pieceHeight = p.matrix.length * cellSize;
-    const minX = boardOffsetX;
-    const maxX = boardOffsetX + cols * cellSize - pieceWidth;
-    const bottomY = boardOffsetY + rows * cellSize - pieceHeight;
+    const gridCol = Math.round((p.x - offsetX) / cell);
+    const nextRow = Math.floor((p.y + cell * 0.25 - offsetY) / cell);
 
-    if (p.x < minX) {
-      p.x = minX;
-      p.vx = Math.abs(p.vx);
-    } else if (p.x > maxX) {
-      p.x = maxX;
-      p.vx = -Math.abs(p.vx);
-    }
-
-    if (p.y >= bottomY) {
-      p.y = bottomY;
-      lockPieceToGrid(p);
-      pieces.splice(i, 1);
+    if (collides(p.matrix, gridCol, nextRow + 1)) {
+      p.x = offsetX + gridCol * cell;
+      p.y = offsetY + nextRow * cell;
+      lockPiece(p);
+      falling.splice(i, 1);
     }
   }
 
@@ -392,40 +483,60 @@ function update(dt) {
     pt.x += pt.vx * dt;
     pt.y += pt.vy * dt;
     pt.life -= dt;
-    pt.alpha = Math.max(0, pt.life / 0.7);
-    if (pt.life <= 0) {
-      particles.splice(i, 1);
-    }
+    if (pt.life <= 0) particles.splice(i, 1);
   }
 }
 
-function draw() {
+function render(now) {
   ctx.clearRect(0, 0, width, height);
-  drawBoard();
+  drawGridAndStars(now);
 
-  for (const p of pieces) {
-    const m = p.matrix;
-    for (let r = 0; r < m.length; r++) {
-      for (let c = 0; c < m[r].length; c++) {
-        if (!m[r][c]) continue;
-        drawCell(
-          p.x + c * cellSize,
-          p.y + r * cellSize,
-          cellSize,
-          p.color,
-          0.86 + p.hoverGlow * 0.14
-        );
+  // Закреплённые блоки внизу
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (board[r][c]) {
+        drawNeonBlock(offsetX + c * cell, offsetY + r * cell, cell, board[r][c], 0.45, false);
       }
     }
   }
 
+  // Падающие фигуры + призрак посадки при наведении или перетаскивании
+  for (const p of falling) {
+    const m = p.matrix;
+    if (p === dragged || (mouse.active && hitTest(p, mouse.x, mouse.y))) {
+      const snapCol = Math.round((p.x - offsetX) / cell);
+      const dropRow = getDropRow(p);
+      for (let r = 0; r < m.length; r++) {
+        for (let c = 0; c < m[r].length; c++) {
+          if (!m[r][c]) continue;
+          drawNeonBlock(
+            offsetX + (snapCol + c) * cell,
+            offsetY + (dropRow + r) * cell,
+            cell,
+            p.color,
+            0.3,
+            true
+          );
+        }
+      }
+    }
+
+    for (let r = 0; r < m.length; r++) {
+      for (let c = 0; c < m[r].length; c++) {
+        if (!m[r][c]) continue;
+        drawNeonBlock(p.x + c * cell, p.y + r * cell, cell, p.color, p.glow, false);
+      }
+    }
+  }
+
+  // Частицы при посадке и сборе линий
   for (const pt of particles) {
     ctx.save();
-    ctx.globalAlpha = pt.alpha;
+    ctx.globalAlpha = Math.max(0, pt.life * 1.4);
     ctx.fillStyle = pt.color;
-    ctx.beginPath();
-    ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.shadowColor = pt.color;
+    ctx.shadowBlur = 8;
+    ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
     ctx.restore();
   }
 }
@@ -437,17 +548,14 @@ window.addEventListener("pointermove", (e) => {
   mouse.y = e.clientY;
   mouse.active = true;
 
-  if (draggingPiece) {
-    pointerMoved = true;
-    const pieceWidth = draggingPiece.matrix[0].length * cellSize;
-    const pieceHeight = draggingPiece.matrix.length * cellSize;
-    const minX = boardOffsetX;
-    const maxX = boardOffsetX + cols * cellSize - pieceWidth;
-    const minY = boardOffsetY - cellSize * 2;
-    const maxY = boardOffsetY + rows * cellSize - pieceHeight;
-
-    draggingPiece.x = Math.max(minX, Math.min(maxX, e.clientX - dragOffset.x));
-    draggingPiece.y = Math.max(minY, Math.min(maxY, e.clientY - dragOffset.y));
+  if (dragged) {
+    wasDragged = true;
+    const maxX = offsetX + (cols - dragged.matrix[0].length) * cell;
+    const maxY = offsetY + (rows - dragged.matrix.length) * cell;
+    const rawX = e.clientX - dragOffset.x;
+    const snappedCol = Math.round((rawX - offsetX) / cell);
+    dragged.x = Math.max(offsetX, Math.min(maxX, offsetX + snappedCol * cell));
+    dragged.y = Math.max(offsetY - cell * 2, Math.min(maxY, e.clientY - dragOffset.y));
   }
 });
 
@@ -455,33 +563,33 @@ window.addEventListener("pointerdown", (e) => {
   mouse.x = e.clientX;
   mouse.y = e.clientY;
   mouse.active = true;
-  pointerMoved = false;
+  wasDragged = false;
 
-  for (let i = pieces.length - 1; i >= 0; i--) {
-    if (hitTestPiece(pieces[i], e.clientX, e.clientY)) {
-      draggingPiece = pieces[i];
-      dragOffset.x = e.clientX - draggingPiece.x;
-      dragOffset.y = e.clientY - draggingPiece.y;
-      pieces.splice(i, 1);
-      pieces.push(draggingPiece);
+  for (let i = falling.length - 1; i >= 0; i--) {
+    if (hitTest(falling[i], e.clientX, e.clientY)) {
+      dragged = falling[i];
+      dragOffset.x = e.clientX - dragged.x;
+      dragOffset.y = e.clientY - dragged.y;
+      falling.splice(i, 1);
+      falling.push(dragged);
       break;
     }
   }
 });
 
 window.addEventListener("pointerup", () => {
-  if (draggingPiece && !pointerMoved) {
-    rotatePiece(draggingPiece);
+  if (dragged && !wasDragged) {
+    rotatePiece(dragged);
   }
-  draggingPiece = null;
+  dragged = null;
 });
 
 window.addEventListener(
   "wheel",
   (e) => {
-    for (let i = pieces.length - 1; i >= 0; i--) {
-      if (hitTestPiece(pieces[i], mouse.x, mouse.y)) {
-        rotatePiece(pieces[i]);
+    for (let i = falling.length - 1; i >= 0; i--) {
+      if (hitTest(falling[i], mouse.x, mouse.y)) {
+        rotatePiece(falling[i]);
         e.preventDefault();
         break;
       }
@@ -491,12 +599,17 @@ window.addEventListener(
 );
 
 resize();
-let lastTime = performance.now();
-function loop(now) {
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  update(dt);
-  draw();
-  requestAnimationFrame(loop);
+// Сразу размещаем несколько фигур в разных зонах экрана при загрузке
+for (let i = 0; i < 6; i++) {
+  falling.push(spawnPiece(null, offsetY + cell * (1 + i * 1.4)));
 }
-requestAnimationFrame(loop);
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000);
+  prev = now;
+  update(dt);
+  render(now);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
