@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>TETRA CORE — Инженерные системы</title>
+  <title>TETRACORE — Архитектура цифровых продуктов</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,30 +11,138 @@
 
   <div class="page">
     <header class="topbar">
-      <div class="brand">
-        <span class="brand-mark"></span>
-        <span>TETRA CORE</span>
-      </div>
+      <a href="#top" class="brand">
+        <span class="brand-icon">
+          <i></i><i></i><i></i><i></i>
+        </span>
+        <span class="brand-name">TETRA<span class="brand-accent">CORE</span></span>
+      </a>
+
       <nav class="nav">
-        <a href="#services">Решения</a>
+        <a href="#projects">Проекты</a>
+        <a href="#stack">Стек</a>
         <a href="#contacts">Контакты</a>
       </nav>
+
+      <a href="#contacts" class="btn-nav">Связаться</a>
     </header>
 
-    <main class="hero">
-      <h1 class="hero-title">Собираем сложные системы в единую архитектуру</h1>
-      <p class="hero-desc">
-        Проектируем отказоустойчивую инфраструктуру, облачные платформы и высоконагруженные сервисы под ключ.
-      </p>
-      <div class="hero-actions" id="services">
-        <a href="#contacts" class="btn btn-primary">Обсудить проект</a>
-        <a href="#contacts" class="btn btn-ghost">Кейсы</a>
-      </div>
+    <main id="top">
+      <!-- Первый экран -->
+      <section class="hero-section">
+        <div class="glass-card hero-card">
+          <div class="eyebrow">
+            <span class="dot"></span>
+            <span>SYSTEMS ENGINEERING</span>
+          </div>
+
+          <h1 class="hero-title">
+            Архитектура <span class="gradient-text">цифровых</span> продуктов
+          </h1>
+
+          <p class="hero-desc">
+            Проектируем и запускаем отказоустойчивые high-load платформы, распределённые облачные сервисы и корпоративные AI-системы под ключ.
+          </p>
+
+          <div class="hero-actions">
+            <a href="#contacts" class="btn btn-primary">Обсудить проект</a>
+            <a href="#projects" class="btn btn-ghost">Кейсы</a>
+          </div>
+
+          <div class="card-meta">
+            <a href="mailto:hello@tetracore.dev">@ hello@tetracore.dev</a>
+            <a href="https://t.me/tetracore" target="_blank" rel="noreferrer">
+              <span class="dot dot-sm"></span> t.me/tetracore
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Проекты / Кейсы -->
+      <section class="content-section" id="projects">
+        <div class="section-head">
+          <span class="eyebrow-plain">01 / РЕАЛИЗОВАННЫЕ СИСТЕМЫ</span>
+          <h2>Ключевые кейсы</h2>
+        </div>
+
+        <div class="cards-grid">
+          <article class="glass-card info-card">
+            <span class="tag">FINTECH · 120K RPS</span>
+            <h3>Процессинговое ядро</h3>
+            <p>
+              Микросервисная платформа расчётов в реальном времени с задержкой ответа менее 14 мс и геораспределённой репликацией.
+            </p>
+            <div class="metric">99.995% SLA</div>
+          </article>
+
+          <article class="glass-card info-card">
+            <span class="tag">AI INFRASTRUCTURE</span>
+            <h3>Корпоративный RAG-контур</h3>
+            <p>
+              Защищённый поиск и генерация аналитики по закрытым базам знаний предприятия без передачи данных во внешние облака.
+            </p>
+            <div class="metric">−68% времени поиска</div>
+          </article>
+
+          <article class="glass-card info-card">
+            <span class="tag">CLOUD & DEVOPS</span>
+            <h3>Мультиоблачный оркестратор</h3>
+            <p>
+              Автоматическое масштабирование Kubernetes-кластеров и единый контур наблюдаемости для 40+ продуктовых команд.
+            </p>
+            <div class="metric">×3 скорость релизов</div>
+          </article>
+        </div>
+      </section>
+
+      <!-- Технологический стек -->
+      <section class="content-section" id="stack">
+        <div class="glass-card stack-card">
+          <div class="stack-info">
+            <span class="eyebrow-plain">02 / ИНЖЕНЕРНЫЙ СТЕК</span>
+            <h2>Собираем надёжный фундамент из проверенных модулей</h2>
+            <p>
+              Подбираем архитектуру под нагрузку бизнеса, закладываем горизонтальное масштабирование и автоматизированное тестирование с первого спринта.
+            </p>
+          </div>
+
+          <div class="stack-pills">
+            <span>Go</span>
+            <span>Rust</span>
+            <span>Python</span>
+            <span>TypeScript</span>
+            <span>Kubernetes</span>
+            <span>PostgreSQL</span>
+            <span>ClickHouse</span>
+            <span>Kafka</span>
+            <span>Terraform</span>
+            <span>PyTorch</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Контакты -->
+      <section class="content-section" id="contacts">
+        <div class="glass-card contact-card">
+          <div>
+            <span class="eyebrow-plain">03 / СТАРТ ПРОЕКТА</span>
+            <h2>Готовы разобрать вашу задачу</h2>
+            <p>
+              Напишите нам — проведём технический аудит, предложим архитектуру и оценим сроки запуска за 48 часов.
+            </p>
+          </div>
+
+          <div class="contact-links">
+            <a href="mailto:hello@tetracore.dev" class="btn btn-primary">hello@tetracore.dev</a>
+            <a href="https://t.me/tetracore" target="_blank" rel="noreferrer" class="btn btn-ghost">Telegram: @tetracore</a>
+          </div>
+        </div>
+      </section>
     </main>
 
-    <footer class="footer" id="contacts">
-      <span>hello@tetracore.io</span>
-      <span>© 2026 TETRA CORE</span>
+    <footer class="footer">
+      <span>TETRA CORE &nbsp;/&nbsp; © 2026</span>
+      <span>hello@tetracore.dev &nbsp;·&nbsp; t.me/tetracore</span>
     </footer>
   </div>
 
